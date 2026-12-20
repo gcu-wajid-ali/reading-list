@@ -1,0 +1,19 @@
+# Backend
+backend/target/
+backend/data/
+*.mv.db
+*.trace.db
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+
+# Misc
+.DS_Store
+.idea/
+.vscode/
+*.log
+.env*
+!.env.example
