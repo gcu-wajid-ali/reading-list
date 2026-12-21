@@ -144,6 +144,88 @@ class BookControllerTest {
                 .andExpect(jsonPath("$.message", is("Book " + id + " was not found")));
     }
 
+    private void createBy(String title, String author, String status) throws Exception {
+        Map<String, Object> body = Map.of("title", title, "author", author, "status", status);
+        mvc.perform(post("/api/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void searchesTitleAndAuthorCaseInsensitively() throws Exception {
+        createBy("Refactoring", "Martin Fowler", "TO_READ");
+        createBy("Clean Code", "Robert Martin", "READING");
+        createBy("Effective Java", "Joshua Bloch", "FINISHED");
+
+        mvc.perform(get("/api/books").param("q", "MARTIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+
+        mvc.perform(get("/api/books").param("q", "effective"))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title", is("Effective Java")));
+    }
+
+    @Test
+    void searchCombinesWithStatusFilter() throws Exception {
+        createBy("Refactoring", "Martin Fowler", "TO_READ");
+        createBy("Clean Code", "Robert Martin", "READING");
+
+        mvc.perform(get("/api/books").param("q", "martin").param("status", "READING"))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title", is("Clean Code")));
+    }
+
+    @Test
+    void searchTreatsWildcardsLiterally() throws Exception {
+        createBy("100% Fiction", "Someone", "TO_READ");
+        createBy("Plain Title", "Someone Else", "TO_READ");
+
+        mvc.perform(get("/api/books").param("q", "%"))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title", is("100% Fiction")));
+    }
+
+    @Test
+    void blankSearchReturnsEverything() throws Exception {
+        createBy("One", "A", "TO_READ");
+        createBy("Two", "B", "TO_READ");
+
+        mvc.perform(get("/api/books").param("q", "  ")).andExpect(jsonPath("$", hasSize(2)));
+    }
+
+    @Test
+    void statsSummariseTheShelf() throws Exception {
+        createBook("A", "TO_READ", null);
+        createBook("B", "READING", null);
+        createBook("C", "FINISHED", 5);
+        createBook("D", "FINISHED", 4);
+
+        mvc.perform(get("/api/books/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total", is(4)))
+                .andExpect(jsonPath("$.toRead", is(1)))
+                .andExpect(jsonPath("$.reading", is(1)))
+                .andExpect(jsonPath("$.finished", is(2)))
+                .andExpect(jsonPath("$.averageRating", is(4.5)));
+    }
+
+    @Test
+    void statsOnAnEmptyShelfHaveNoAverage() throws Exception {
+        mvc.perform(get("/api/books/stats"))
+                .andExpect(jsonPath("$.total", is(0)))
+                .andExpect(jsonPath("$.averageRating").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void publishesOpenApiDocument() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/books']").exists())
+                .andExpect(jsonPath("$.paths['/api/books/stats']").exists());
+    }
+
     @Test
     void unknownStatusFilterIsABadRequest() throws Exception {
         mvc.perform(get("/api/books").param("status", "SOMEDAY")).andExpect(status().isBadRequest());

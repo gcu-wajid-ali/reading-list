@@ -1,6 +1,7 @@
 package com.wajidali.readinglist.book;
 
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,10 +16,18 @@ public class BookService {
     }
 
     @Transactional(readOnly = true)
-    public List<Book> list(BookStatus status) {
-        return status == null
-                ? repository.findAllByOrderByUpdatedAtDesc()
-                : repository.findByStatusOrderByUpdatedAtDesc(status);
+    public List<Book> list(BookStatus status, String query) {
+        return repository.search(status, toPattern(query));
+    }
+
+    @Transactional(readOnly = true)
+    public BookStats stats() {
+        long toRead = repository.countByStatus(BookStatus.TO_READ);
+        long reading = repository.countByStatus(BookStatus.READING);
+        long finished = repository.countByStatus(BookStatus.FINISHED);
+        Double average = repository.averageRating();
+        Double rounded = average == null ? null : Math.round(average * 10) / 10.0;
+        return new BookStats(toRead + reading + finished, toRead, reading, finished, rounded);
     }
 
     @Transactional(readOnly = true)
@@ -41,6 +50,19 @@ public class BookService {
     public void delete(Long id) {
         Book book = get(id);
         repository.delete(book);
+    }
+
+    /** Turns free text into a case-insensitive "contains" pattern, escaping LIKE wildcards. */
+    static String toPattern(String query) {
+        if (query == null || query.isBlank()) {
+            return null;
+        }
+        String escaped = query.trim()
+                .toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 
     private void apply(Book book, BookRequest request) {

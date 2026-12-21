@@ -25,8 +25,14 @@ public class BookController {
     }
 
     @GetMapping
-    public List<BookResponse> list(@RequestParam(required = false) BookStatus status) {
-        return service.list(status).stream().map(BookResponse::from).toList();
+    public List<BookResponse> list(
+            @RequestParam(required = false) BookStatus status, @RequestParam(required = false, name = "q") String query) {
+        return service.list(status, query).stream().map(BookResponse::from).toList();
+    }
+
+    @GetMapping("/stats")
+    public BookStats stats() {
+        return service.stats();
     }
 
     @GetMapping("/{id}")
