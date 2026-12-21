@@ -19,6 +19,14 @@ export interface BookInput {
   notes: string;
 }
 
+export interface BookStats {
+  total: number;
+  toRead: number;
+  reading: number;
+  finished: number;
+  averageRating: number | null;
+}
+
 export const STATUS_LABELS: Record<BookStatus, string> = {
   TO_READ: 'To read',
   READING: 'Reading',

@@ -10,7 +10,9 @@ A small full-stack CRUD app for keeping a personal reading list: a **Spring Boot
 
 - Add, edit, delete and list books (title, author, status, rating, notes).
 - Three statuses: **To read**, **Reading**, **Finished**, with a one-click status change on each card.
-- Filter the shelf by status (handled server-side with `?status=`).
+- Filter the shelf by status and search by title or author. Both are handled server-side (`?status=` and `?q=`), case-insensitively, with `%` and `_` treated as literal characters.
+- A shelf summary (totals per status and the average rating) from `GET /api/books/stats`.
+- Interactive API docs with Swagger UI at http://localhost:8080/swagger-ui.html.
 - A real business rule: a rating (1–5) can only be given to a *finished* book. The API enforces it and the form disables the field until it applies.
 - Field-level validation errors from the API are shown next to the inputs.
 - Starter books are seeded on first run; data persists in a file-backed H2 database.
@@ -22,7 +24,8 @@ A small full-stack CRUD app for keeping a personal reading list: a **Spring Boot
 | API      | Java 17, Spring Boot 3.3, Spring Web, Spring Data JPA, Bean Validation |
 | Database | H2 (file-backed, `backend/data/`)                            |
 | Web      | Next.js 15 (App Router), React 19, TypeScript, plain CSS     |
-| Tests    | JUnit 5 + MockMvc (9 API tests)                              |
+| API docs | springdoc-openapi (Swagger UI)                               |
+| Tests    | JUnit 5 + MockMvc (19 tests)                                 |
 
 ## Run it
 
@@ -58,7 +61,8 @@ Base path: `/api/books`
 
 | Method   | Path                  | Description                                   |
 | -------- | --------------------- | --------------------------------------------- |
-| `GET`    | `/api/books`          | List books, newest activity first. Optional `?status=TO_READ\|READING\|FINISHED` |
+| `GET`    | `/api/books`          | List books, newest activity first. Optional `?status=TO_READ\|READING\|FINISHED` and `?q=` (title or author contains) |
+| `GET`    | `/api/books/stats`    | `{ total, toRead, reading, finished, averageRating }` |
 | `GET`    | `/api/books/{id}`     | Fetch one book (`404` if missing)             |
 | `POST`   | `/api/books`          | Create a book (`201` + `Location` header)     |
 | `PUT`    | `/api/books/{id}`     | Replace a book                                |

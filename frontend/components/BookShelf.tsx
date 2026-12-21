@@ -1,11 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, createBook, deleteBook, listBooks, updateBook } from '@/lib/api';
-import { STATUSES, STATUS_LABELS, type Book, type BookInput, type BookStatus } from '@/lib/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, createBook, deleteBook, getStats, listBooks, updateBook } from '@/lib/api';
+import { STATUSES, STATUS_LABELS, type Book, type BookInput, type BookStats, type BookStatus } from '@/lib/types';
 import { BookForm } from './BookForm';
+import { StatsBar } from './StatsBar';
 
 type Filter = 'ALL' | BookStatus;
+
+const SEARCH_DEBOUNCE_MS = 250;
 
 function toInput(book: Book, status: BookStatus): BookInput {
   return {
@@ -19,21 +22,39 @@ function toInput(book: Book, status: BookStatus): BookInput {
 
 export function BookShelf() {
   const [books, setBooks] = useState<Book[]>([]);
+  const [stats, setStats] = useState<BookStats | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Book | null>(null);
+  // Ignore responses from requests that have been superseded by a newer one.
+  const latestRequest = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const load = useCallback(async () => {
+    const requestId = ++latestRequest.current;
     try {
-      setBooks(await listBooks(filter === 'ALL' ? undefined : filter));
+      const [list, summary] = await Promise.all([
+        listBooks(filter === 'ALL' ? undefined : filter, debouncedSearch),
+        getStats(),
+      ]);
+      if (requestId !== latestRequest.current) return;
+      setBooks(list);
+      setStats(summary);
       setError(null);
     } catch (e) {
+      if (requestId !== latestRequest.current) return;
       setError(e instanceof ApiError ? e.message : 'Could not load books.');
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [filter]);
+  }, [filter, debouncedSearch]);
 
   useEffect(() => {
     setLoading(true);
@@ -70,21 +91,35 @@ export function BookShelf() {
     }
   }
 
+  const isFiltering = filter !== 'ALL' || debouncedSearch.trim() !== '';
+
   return (
     <div className="layout">
       <section aria-label="Books">
-        <div className="filters" role="tablist" aria-label="Filter by status">
-          {(['ALL', ...STATUSES] as Filter[]).map((value) => (
-            <button
-              key={value}
-              role="tab"
-              aria-selected={filter === value}
-              className={filter === value ? 'chip active' : 'chip'}
-              onClick={() => setFilter(value)}
-            >
-              {value === 'ALL' ? 'All' : STATUS_LABELS[value]}
-            </button>
-          ))}
+        <StatsBar stats={stats} />
+
+        <div className="toolbar">
+          <div className="filters" role="tablist" aria-label="Filter by status">
+            {(['ALL', ...STATUSES] as Filter[]).map((value) => (
+              <button
+                key={value}
+                role="tab"
+                aria-selected={filter === value}
+                className={filter === value ? 'chip active' : 'chip'}
+                onClick={() => setFilter(value)}
+              >
+                {value === 'ALL' ? 'All' : STATUS_LABELS[value]}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            className="search"
+            placeholder="Search title or author"
+            aria-label="Search books"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
 
         {error && (
@@ -97,8 +132,17 @@ export function BookShelf() {
           <p className="muted">Loading your shelf…</p>
         ) : books.length === 0 && !error ? (
           <div className="card empty">
-            <p>Nothing here yet.</p>
-            <p className="muted">Add a book using the form to start your list.</p>
+            {isFiltering ? (
+              <>
+                <p>No books match.</p>
+                <p className="muted">Try a different search or status.</p>
+              </>
+            ) : (
+              <>
+                <p>Nothing here yet.</p>
+                <p className="muted">Add a book using the form to start your list.</p>
+              </>
+            )}
           </div>
         ) : (
           <ul className="books">

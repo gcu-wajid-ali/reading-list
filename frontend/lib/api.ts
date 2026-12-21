@@ -1,4 +1,4 @@
-import type { Book, BookInput, BookStatus } from './types';
+import type { Book, BookInput, BookStats, BookStatus } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -32,9 +32,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export function listBooks(status?: BookStatus): Promise<Book[]> {
-  const query = status ? `?status=${status}` : '';
-  return request<Book[]>(`/api/books${query}`);
+export function listBooks(status?: BookStatus, search?: string): Promise<Book[]> {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (search?.trim()) params.set('q', search.trim());
+  const query = params.toString();
+  return request<Book[]>(`/api/books${query ? `?${query}` : ''}`);
+}
+
+export function getStats(): Promise<BookStats> {
+  return request<BookStats>('/api/books/stats');
 }
 
 export function createBook(input: BookInput): Promise<Book> {
